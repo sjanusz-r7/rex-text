@@ -12,7 +12,7 @@ module Text
 # are resolved only when the table is rendered, so rows may be added in any order.
 #
 # @example Building a relational hierarchy
-#   table = Rex::Text::HierarchyTable.new(
+#   table = Rex::Text::TreeTable.new(
 #     columns: ['Id', 'Type', 'Information'],
 #     header: 'Sessions'
 #   )
@@ -23,7 +23,7 @@ module Text
 #   puts table.render(mode: :tree)
 #
 ###
-class HierarchyTable
+class TreeTable
   MODE_TREE = :tree
   MODE_GROUPED = :grouped
   MODES = [MODE_TREE, MODE_GROUPED].freeze
@@ -78,14 +78,19 @@ class HierarchyTable
         raise ArgumentError, "Expected #{column_count} fields, got #{actual}"
       end
       raise ArgumentError, 'parent_keys must be an Array' unless parent_keys.is_a?(Array)
-      if key.nil? && !parent_keys.empty?
+
+      resolved_parent_keys = parent_keys.compact.uniq
+      if key.nil? && !resolved_parent_keys.empty?
         raise ArgumentError, 'A row with parent keys must have a key'
+      end
+      if !key.nil? && resolved_parent_keys.include?(key)
+        raise ArgumentError, 'A row cannot be its own parent'
       end
 
       @column_count = column_count
       @fields = fields.map { |field| field.to_s.strip.freeze }.freeze
       @key = key
-      @parent_keys = parent_keys.compact.uniq.freeze
+      @parent_keys = resolved_parent_keys.freeze
       @children = []
     end
 
@@ -337,7 +342,8 @@ class HierarchyTable
   # @param group_values [Array<String>] The complete group path represented by this node.
   # @return [RenderNode] The final group node, optionally populated by a matching row.
   def final_group_node(value, rows, group_column_indices, group_values)
-    collapsed = rows.find { |row| row.fields[hierarchy_column_index] == value }
+    matches = rows.select { |row| row.fields[hierarchy_column_index] == value }
+    collapsed = matches.length == 1 ? matches.first : nil
     children = rows.flat_map do |row|
       if row.equal?(collapsed)
         projected_children(row.children, group_column_indices, group_values)
@@ -505,10 +511,10 @@ class HierarchyTable
   end
 
   # @param value [Object] The value to measure.
-  # @return [Integer] The number of characters in the value.
+  # @return [Integer] The display width of the value, ignoring color codes.
   def character_length(value)
     string = utf8_string(value)
-    string ? string.length : value.to_s.length
+    Rex::Text.display_width(string || value.to_s)
   end
 
   # @param value [Object] The value to encode as UTF-8.

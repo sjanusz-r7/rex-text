@@ -2,9 +2,9 @@
 # UTF-8 strings the table produces, so this file deliberately is not `coding: binary`.
 
 require 'spec_helper'
-require 'rex/text/hierarchy_table'
+require 'rex/text/tree_table'
 
-RSpec.describe Rex::Text::HierarchyTable do
+RSpec.describe Rex::Text::TreeTable do
   let(:options) do
     {
       columns: %w[Name Value],
